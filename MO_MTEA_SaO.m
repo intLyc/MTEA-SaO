@@ -1,29 +1,32 @@
 classdef MO_MTEA_SaO < Algorithm
-% <Multi-task> <Multi-objective> <None/Constrained>
+% <Multi-task> <Multi-objective> <None/Constrained> <Year: 2023>
 
 %% Multiobjective version of MTEA-SaO
 %% With Slovers (NSGA-II + SPEA2-DE)
 
 %------------------------------- Reference --------------------------------
-% @Article{Li2022MTEA-SaO,
+% @Article{Li2023MTEA-SaO,
 %   title      = {Multitasking Optimization via an Adaptive Solver Multitasking Evolutionary Framework},
 %   author     = {Yanchi Li and Wenyin Gong and Shuijia Li},
 %   journal    = {Information Sciences},
-%   year       = {2022},
+%   year       = {2023},
 %   issn       = {0020-0255},
-%   doi        = {https://doi.org/10.1016/j.ins.2022.10.099},
+%   doi        = {10.1016/j.ins.2022.10.099},
 %   url        = {https://www.sciencedirect.com/science/article/pii/S0020025522012191},
+%   volume  = {630},
+%   pages   = {688-712},
 % }
 %--------------------------------------------------------------------------
 
 %------------------------------- Copyright --------------------------------
-% Copyright (c) 2022 Yanchi Li. You are free to use the MTO-Platform for
-% research purposes. All publications which use this platform or any code
-% in the platform should acknowledge the use of "MTO-Platform" and cite
-% or footnote "https://github.com/intLyc/MTO-Platform"
+% Copyright (c) Yanchi Li. You are free to use the MToP for research
+% purposes. All publications which use this platform should acknowledge
+% the use of MToP and cite as "Y. Li, W. Gong, T. Zhang, F. Ming,
+% S. Li, Q. Gu, and Y.-S. Ong, MToP: A MATLAB Benchmarking Platform for
+% Evolutionary Multitasking, ACM Trans. Evol. Learn. Optim., 2026"
 %--------------------------------------------------------------------------
 
-properties (SetAccess = private)
+properties (SetAccess = public)
     TGap = 10
     TNum = 10
     SaGap = 70
@@ -60,7 +63,7 @@ methods
 
     function run(Algo, Prob)
         % Initialization
-        population = Initialization(Algo, Prob, Individual);
+        population = initializePopulations(Algo, Prob, Individual);
         STNum = 2; % Strategy num
         STN = []; % Strategy population size
         STN(1, :, :) = ones(Prob.T, STNum) * fix(Prob.N / STNum);
@@ -72,10 +75,11 @@ methods
             fail_iter = zeros(Prob.T, STNum);
             for t = 1:Prob.T
                 parent = population{t};
-                median_Obj{t} = median(parent.Objs); median_CV(t) = median(parent.CVs);
+                median_Obj{t} = median(parent.Objs, 1); median_CV(t) = median(parent.CVs);
 
                 % Knowledge Transfer, only use for generate child
-                if Algo.TNum > 0 && mod(Algo.Gen - 1, Algo.SaGap) + 1 < (Algo.SaGap - Algo.Memory) && mod(Algo.Gen, Algo.TGap) == 0
+                if Prob.T > 1 && Algo.TNum > 0 && mod(Algo.Gen, Algo.TGap) == 0 && ...
+                        mod(Algo.Gen - 1, Algo.SaGap) + 1 < Algo.SaGap - Algo.Memory
                     transfer_pop = Algo.Transfer([population(1:t - 1), population(t + 1:end)]);
                     replace = randperm(length(parent), length(transfer_pop));
                     parent(replace) = transfer_pop;
@@ -96,7 +100,7 @@ methods
                             offspring = Algo.Evaluation(offspring, Prob, t);
                             pop_temp = [population{t}(STIdx), offspring];
                             rank = NSGA2Sort(pop_temp);
-                            population{t}(STIdx) = population{t}(rank(1:length(STIdx)));
+                            population{t}(STIdx) = pop_temp(rank(1:length(STIdx)));
                         case 2
                             offspring = Algo.Generation_DE(parent(STIdx));
                             offspring = Algo.Evaluation(offspring, Prob, t);
@@ -104,17 +108,21 @@ methods
                             population{t}(STIdx) = Selection_SPEA2(pop_temp, length(STIdx));
                     end
 
-                    succ_iter(t, st) = sum(population{t}(STIdx).CVs < median_CV(t) | ...
-                        (population{t}(STIdx).CVs == median_CV(t) & any(population{t}(STIdx).Objs < median_Obj{t})), 'all');
-                    fail_iter(t, st) = sum(population{t}(STIdx).CVs > median_CV(t) | ...
-                        (population{t}(STIdx).CVs == median_CV(t) & all(population{t}(STIdx).Objs > median_Obj{t})), 'all');
+                    cv = population{t}(STIdx).CVs;
+                    obj = population{t}(STIdx).Objs;
+                    succ_iter(t, st) = sum(cv < median_CV(t) | ...
+                        (cv == median_CV(t) & any(obj < median_Obj{t}, 2)));
+                    fail_iter(t, st) = sum(cv > median_CV(t) | ...
+                        (cv == median_CV(t) & all(obj > median_Obj{t}, 2)));
                 end
             end
 
             succ = [succ; succ_iter]; fail = [fail; fail_iter];
             if size(succ, 1) > Algo.Memory * Prob.T
-                succ = succ(end - Algo.Memory * Prob.T:end, :);
-                fail = fail(end - Algo.Memory * Prob.T:end, :);
+                % Keep whole generations so each strided slice retains its task.
+                first = size(succ, 1) - Algo.Memory * Prob.T + 1;
+                succ = succ(first:end, :);
+                fail = fail(first:end, :);
             end
 
             % Update population size
@@ -148,7 +156,8 @@ methods
 
     function transfer_pop = Transfer(Algo, archive)
         % random transfer
-        for i = 1:Algo.TNum
+        % All tasks have Prob.N individuals and each parent slot is used once.
+        for i = 1:min(Algo.TNum, numel(archive{1}))
             rand_t = randi([1, length(archive)]);
             rand_p = randi([1, length(archive{rand_t})]);
             transfer_pop(i) = archive{rand_t}(rand_p);
@@ -159,7 +168,7 @@ methods
         if length(population) <= 1
             offspring = population;
             for i = 1:length(population)
-                offspring(i).Dec = GA_Mutation(population(i).Dec, Algo.GA_MuM);
+                offspring(i).Dec = polynomialMutation(population(i).Dec, Algo.GA_MuM);
             end
             return;
         end
@@ -171,14 +180,13 @@ methods
             offspring(count) = population(p1);
             offspring(count + 1) = population(p2);
 
-            [offspring(count).Dec, offspring(count + 1).Dec] = GA_Crossover(population(p1).Dec, population(p2).Dec, Algo.GA_MuC);
+            [offspring(count).Dec, offspring(count + 1).Dec] = simulatedBinaryCrossover(population(p1).Dec, population(p2).Dec, Algo.GA_MuC);
 
-            offspring(count).Dec = GA_Mutation(offspring(count).Dec, Algo.GA_MuM);
-            offspring(count + 1).Dec = GA_Mutation(offspring(count + 1).Dec, Algo.GA_MuM);
+            offspring(count).Dec = polynomialMutation(offspring(count).Dec, Algo.GA_MuM);
+            offspring(count + 1).Dec = polynomialMutation(offspring(count + 1).Dec, Algo.GA_MuM);
 
             for x = count:count + 1
-                offspring(x).Dec(offspring(x).Dec > 1) = 1;
-                offspring(x).Dec(offspring(x).Dec < 0) = 0;
+                offspring(x).Dec = clipNormalizedDecisions(offspring(x).Dec);
             end
             count = count + 2;
         end
@@ -189,7 +197,7 @@ methods
         if length(population) < 4
             offspring = population;
             for i = 1:length(population)
-                offspring(i).Dec = GA_Mutation(population(i).Dec, Algo.GA_MuM);
+                offspring(i).Dec = polynomialMutation(population(i).Dec, Algo.GA_MuM);
             end
             return;
         end
@@ -199,10 +207,9 @@ methods
             A(A == i) = []; x1 = A(1); x2 = A(2); x3 = A(3);
 
             offspring(i).Dec = population(x1).Dec + Algo.DE_F * (population(x2).Dec - population(x3).Dec);
-            offspring(i).Dec = DE_Crossover(offspring(i).Dec, population(i).Dec, Algo.DE_CR);
+            offspring(i).Dec = binomialCrossover(offspring(i).Dec, population(i).Dec, Algo.DE_CR);
 
-            offspring(i).Dec(offspring(i).Dec > 1) = 1;
-            offspring(i).Dec(offspring(i).Dec < 0) = 0;
+            offspring(i).Dec = clipNormalizedDecisions(offspring(i).Dec);
         end
     end
 end

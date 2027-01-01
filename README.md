@@ -1,19 +1,17 @@
 # Multitasking Optimization via An Adaptive Solver Multitasking Evolutionary Framework (MTEA-SaO)
 
+> [!NOTE]
+> **Pure Python** · See the [implementation roadmap for MTEA-SaO and MO-MTEA-SaO](https://github.com/intLyc/pyemt/blob/main/docs/implementations.md#mtea-sao) in [pyemt](https://github.com/intLyc/pyemt).
+
 **Email: int_lyc@cug.edu.cn**
 
-## New Update
+## MATLAB setup
 
-We provide multiobjective version of MTEA-SaO with solvers NSGA-II and SPEA2-DE
-The code also included in the [MTO-Platform](https://github.com/intLyc/MTO-Platform), The source code of MO-MTEA-SaO can be found at [MO-MTEA-SaO](https://github.com/intLyc/MTO-Platform/blob/master/MTO/Algorithms/Multi-objective%20Multi-task/Multi-population/MO-MTEA-SaO/MO_MTEA_SaO.m)
+Copy `MTEA_SaO.m` into the [single-objective folder](https://github.com/intLyc/MTO-Platform/tree/master/MTO/Algorithms/Multi-task/Multi-population/MTEA-SaO) and `MO_MTEA_SaO.m` into the [multi-objective folder](https://github.com/intLyc/MTO-Platform/tree/master/MTO/Algorithms/Multi-objective%20Multi-task/Multi-population/MO-MTEA-SaO) in [MToP](https://github.com/intLyc/MTO-Platform). Run `mto_setup` before using the algorithms.
 
-## Note
+The multi-objective version uses NSGA-II and SPEA2-DE. Both versions limit transfers to available donors and retain complete generations in solver memory.
 
-The provided MTEA_SaO.m file needs to be placed in the Algorithms Folder in  [MTO-Platform](https://github.com/intLyc/MTO-Platform) for use.
-
-The [MTO-Platform](https://github.com/intLyc/MTO-Platform) has incorporated relevant algorithms and provides convenient functions. We highly recommend using MTO-Platform for code training. [https://github.com/intLyc/MTO-Platform](https://github.com/intLyc/MTO-Platform)
-
-The real-world applications covered in the paper have also been uploaded to the MTO-Platform
+## Applications
 
 [Sensor Coverage Problem](https://github.com/intLyc/MTO-Platform/tree/master/MTO/Problems/Real-world%20Applications/Sensor%20Coverage%20Problem)
 
